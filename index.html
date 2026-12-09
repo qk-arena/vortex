@@ -568,6 +568,30 @@ img.pava { object-fit: cover; }
 .pbar-v.c-pos { color: var(--up); } .pbar-v.c-neg { color: var(--down); }
 .pbar-v.c-self { color: #a78bfa; } .pbar-v.c-relay { color: #7aa2f7; }
 
+/* 一键分享（人物档案）：黄绿描边按钮，卡片与档案页共用一套视觉；toast 在底栏之上居中 */
+.voice-about .va-r { display: inline-flex; align-items: center; gap: 8px; flex: none; margin-left: auto; }
+.voice-about .va-share {
+  display: inline-flex; align-items: center; justify-content: center; flex: none;
+  min-height: 40px; padding: 0 12px;
+  background: transparent; color: var(--accent); border: 1px solid var(--accent);
+  border-radius: 8px; font-size: 12px; font-weight: 700; cursor: pointer; white-space: nowrap;
+}
+.share-btn {
+  display: inline-flex; align-items: center; justify-content: center;
+  min-height: 40px; padding: 0 14px; margin-left: 10px; vertical-align: middle;
+  background: transparent; color: var(--accent); border: 1px solid var(--accent);
+  border-radius: 8px; font-size: 12.5px; font-weight: 700; cursor: pointer; white-space: nowrap;
+}
+.vx-toast {
+  position: fixed; left: 50%; bottom: 84px; transform: translateX(-50%) translateY(8px);
+  z-index: 200; max-width: calc(100vw - 32px);
+  background: var(--panel); color: var(--text); border: 1px solid var(--accent);
+  border-radius: 999px; padding: 10px 18px; font-size: 13px; font-weight: 600; white-space: nowrap;
+  opacity: 0; visibility: hidden; pointer-events: none;
+  transition: opacity .18s ease, transform .18s ease, visibility .18s;
+}
+.vx-toast.show { opacity: 1; visibility: visible; transform: translateX(-50%) translateY(0); }
+
 </style>
 </head>
 <body>
@@ -3610,7 +3634,8 @@ img.pava { object-fit: cover; }
           '<div class="fc">' + esc(a.focus) + '</div></div>' +
           '<a class="go" href="https://x.com/' + esc(a.handle) + '" target="_blank" rel="noopener" onclick="event.stopPropagation()" aria-label="' + esc(a.name) + '的 X 主页">›</a></div>' +
           '<div class="voice-about"><span class="va-l"><span class="va-t">关于他</span><span class="va-s">完整档案 ›</span></span>' +
-          '<a class="va-x" href="https://x.com/' + esc(a.handle) + '" target="_blank" rel="noopener" onclick="event.stopPropagation()" aria-label="' + esc(a.name) + '的 X 主页">X 主页 ›</a></div></div>';
+          '<span class="va-r"><a class="va-x" href="https://x.com/' + esc(a.handle) + '" target="_blank" rel="noopener" onclick="event.stopPropagation()" aria-label="' + esc(a.name) + '的 X 主页">X 主页 ›</a>' +
+          '<button class="va-share" onclick="event.stopPropagation();window.__vxSharePerson(\'' + esc(a.handle) + '\')" aria-label="分享' + esc(a.name) + '的人物档案">分享</button></span></div></div>';
       }
       return '<div class="blk voice-blk voice-fold tap" role="button" aria-label="打开' + esc(a.name) + '的 X 主页" onclick="window.__vxX(\'' + esc(a.handle) + '\')">' +
         '<div class="voice-head">' + avaHtml(a.handle, 'sm', a.name.charAt(0)) + '<div class="who"><div class="nm">' + esc(a.name) + '</div><div class="hd">@' + esc(a.handle) + '</div>' +
@@ -4962,7 +4987,7 @@ img.pava { object-fit: cover; }
     h += '<div class="blk person-hero rv"><button class="refresh-btn" onclick="window.__vxGo(\'voices\')">← 返回观点</button>' +
       '<div class="ph-top">' + avaHtml(a.handle, 'lg', d.mono) +
       '<div class="ph-id"><div class="ph-name">' + esc(a.name) + '</div>' +
-      '<div class="ph-hd">@' + esc(a.handle) + ' · <a href="https://x.com/' + esc(a.handle) + '" target="_blank" rel="noopener">X 主页 ›</a></div>' +
+      '<div class="ph-hd">@' + esc(a.handle) + ' · <a href="https://x.com/' + esc(a.handle) + '" target="_blank" rel="noopener">X 主页 ›</a><button class="share-btn" onclick="window.__vxSharePerson(\'' + esc(a.handle) + '\')">分享</button></div>' +
       '<div class="ph-fc">' + esc(a.focus) + '</div></div></div>' +
       '<p class="ph-portrait">' + esc(d.portrait) + '</p>' +
       '<div class="price-grid ph-facts">' + d.facts.map(function (f) {
@@ -5059,6 +5084,59 @@ img.pava { object-fit: cover; }
     var target = '#/person/' + handle;
     if (location.hash === target) applyRoute('person', handle);
     else location.hash = target;
+  };
+
+  /* ---------------- 一键分享（人物档案） ----------------
+   * 文案只从名单与档案数据动态拼，不编数字：姓名/handle/一句话定位取名单
+   * 记录（focus），代表战绩取舍顺序为 档案 multiples 第一条 → 名单 feats
+   * 第一条 → 档案 stats 第一条（数字按档案页同款 fmtCount 口径格式化）。
+   * 链接用当前站点 origin + path 拼，镜像站分享出镜像自己的域名。
+   * 优先系统分享（navigator.share）；不支持时降级复制全文案加链接并弹
+   * toast；用户取消系统分享面板时静默，不报错、不降级复制。 */
+  function personShareText(a, d) {
+    var achieve = '';
+    if (d.multiples && d.multiples.length) achieve = d.multiples[0].value + ' · ' + d.multiples[0].label;
+    else if (a.feats && a.feats.length) achieve = a.feats[0][0] + ' · ' + a.feats[0][1];
+    else if (d.stats && d.stats.length) { var st = d.stats[0]; achieve = fmtCount(st.to, st.dec || 0, st.sep) + (st.suffix || '') + ' · ' + st.label; }
+    var text = 'VORTEX 人物档案｜' + a.name + ' @' + a.handle + '：' + a.focus + '。';
+    if (achieve) text += '代表战绩：' + achieve + '。';
+    return text;
+  }
+  var vxToastTimer = null;
+  function vxToast(msg) {
+    var el = document.getElementById('vx-toast');
+    if (!el) { el = document.createElement('div'); el.id = 'vx-toast'; el.className = 'vx-toast'; document.body.appendChild(el); }
+    el.textContent = msg;
+    el.classList.add('show');
+    if (vxToastTimer) clearTimeout(vxToastTimer);
+    vxToastTimer = setTimeout(function () { el.classList.remove('show'); }, 1800);
+  }
+  function copyTextFallback(text, done) {
+    function legacy() {
+      try {
+        var ta = document.createElement('textarea');
+        ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
+        document.body.appendChild(ta); ta.select();
+        document.execCommand('copy'); document.body.removeChild(ta);
+      } catch (e) { /* 复制通道全不可用时也照常给提示，不中断页面 */ }
+      done();
+    }
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(done, legacy);
+    else legacy();
+  }
+  window.__vxSharePerson = function (handle) {
+    var d = DOSSIERS[handle] || DOSSIERS[String(handle).toLowerCase()];
+    var a = null;
+    FOLLOWED_X_ACCOUNTS.forEach(function (x) { if (x.handle === handle || x.handle.toLowerCase() === String(handle).toLowerCase()) a = x; });
+    if (!d || !a) return;
+    var url = location.origin + location.pathname + '#/person/' + a.handle;
+    var payload = { title: 'VORTEX 人物档案｜' + a.name, text: personShareText(a, d), url: url };
+    if (navigator.share) {
+      var p = null;
+      try { p = navigator.share(payload); } catch (e) { p = null; }
+      if (p) { if (p.catch) p.catch(function () { /* 用户取消系统分享面板：静默 */ }); return; }
+    }
+    copyTextFallback(payload.text + '\n' + url, function () { vxToast('已复制，去粘贴分享'); });
   };
 
   /* ---------------- 币种详情 ---------------- */
