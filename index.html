@@ -356,7 +356,7 @@ a.blk-link:active .voice-blk { border-color: var(--line-strong); }
 }
 .nav-item svg { width: 23px; height: 23px; }
 .nav-item .zh { font-size: 12px; line-height: 1.2; }
-.nav-item .en { font-size: 8.5px; letter-spacing: 1.5px; color: var(--weak); }
+.nav-item .en { font-size: 8.5px; line-height: 1.5; letter-spacing: 1.5px; color: var(--weak); }
 .nav-item.active { color: var(--text); }
 .nav-item.active .en { color: var(--muted); }
 .nav-item.active::after {
@@ -616,7 +616,7 @@ img.pava { object-fit: cover; }
   <!-- ================= 观点 VOICES ================= -->
   <section class="view" id="view-voices">
     <div class="zhead"><h2>观点名单</h2><span class="en">Voices</span><span class="right">名单与公开主页</span></div>
-    <p class="foot-note" style="margin:0 2px 12px">带「关于他」的卡片点开是完整档案；其余卡片整卡点开去对方 X 主页，卡内「履历」可展开，右上角箭头同样去 X 主页。</p>
+    <p class="foot-note" style="margin:0 2px 12px">带「关于他」的卡片点开是完整档案；关注名单中无档案的卡片内「履历」可展开；精选名单整卡去对方 X 主页；AI 卡内「做啥 · 强在哪」可展开。</p>
     <div class="zhead"><h2>关注名单</h2><span class="en">Followed</span><span class="right" id="voices-followed-count"></span></div>
     <div class="grid grid-2" id="voices-followed" style="grid-template-columns:repeat(3,minmax(0,1fr))"></div>
     <div class="zhead"><h2>精选名单</h2><span class="en">Curated</span><span class="right" id="voices-curated-count"></span></div>
@@ -2284,6 +2284,8 @@ img.pava { object-fit: cover; }
     return html;
   }
   window.__vxPlan = function (key) {
+    /* 记录来源页，详情页「返回」回到来源（今日/机会），不再一律回今日。 */
+    if (S.route === 'signals' || S.route === 'today') S.planReturn = S.route;
     var target = '#/plan/' + encodeURIComponent(key);
     if (location.hash === target) applyRoute('plan', key);
     else location.hash = target;
@@ -2329,7 +2331,7 @@ img.pava { object-fit: cover; }
     var view = VX.opportunityView(plan, now);
     var actionable = view.actionable;
     var dirClass = plan.direction === '做多' ? 'long' : plan.direction === '做空' ? 'short' : 'flat';
-    var html = '<div class="blk"><button class="refresh-btn" onclick="window.__vxGo(\'today\')">← 返回</button>' +
+    var html = '<div class="blk"><button class="refresh-btn" onclick="window.__vxGo(\'' + (S.planReturn || 'today') + '\')">← 返回</button>' +
       '<div class="plan-top" style="margin-top:12px"><div class="plan-id">' + coinLogoHtml(plan.symbol, 'plan') +
       '<div class="plan-name">' + esc(plan.symbol) + '<small>' + esc(planProduct(plan)) + ' · ' + esc(planHorizonLabel(plan)) + '</small></div></div>' +
       '<div class="plan-score"><b>' + plan.score + '</b><small>执行证据分</small></div></div>' +
@@ -2407,7 +2409,7 @@ img.pava { object-fit: cover; }
     if (!root) return;
     var plan = S.planKey ? planByKey[S.planKey] : null;
     if (!plan) {
-      root.innerHTML = '<div class="blk"><button class="refresh-btn" onclick="window.__vxGo(\'today\')">← 返回</button>' +
+      root.innerHTML = '<div class="blk"><button class="refresh-btn" onclick="window.__vxGo(\'' + (S.planReturn || 'today') + '\')">← 返回</button>' +
         '<p class="progress-line" style="margin-top:12px">正在定位这条机会：等本轮扫描把它算出来…</p></div>';
       ensureScan();
       return;
@@ -2993,7 +2995,7 @@ img.pava { object-fit: cover; }
     evidenceHtml += '<div class="grid grid-3">' +
       '<div class="blk stat-blk tap" onclick="window.__vxGo(\'market\')"><span class="k">BTC 市占率</span><span class="v">' + (ov.btcDominance === null ? '—' : ov.btcDominance.toFixed(1) + '%') + '</span><span class="s">全市场口径</span></div>' +
       '<div class="blk stat-blk tap" onclick="window.__vxCoin(\'BTC\')"><span class="k">BTC 资金费率</span><span class="v">' + (dv.btcFundingRate === null ? '—' : (dv.btcFundingRate * 100).toFixed(3) + '%') + '</span><span class="s">' + (dv.btcFundingSource ? esc(dv.btcFundingSource) : '数据缺失') + '</span></div>' +
-      '<div class="blk stat-blk tap" onclick="window.__vxCoin(\'BTC\')"><span class="k">BTC 多空比</span><span class="v">' + (dv.btcLongShortRatio === null ? '—' : dv.btcLongShortRatio.toFixed(2)) + '</span><span class="s">账户口径 · 1H</span></div></div>';
+      '<div class="blk stat-blk tap" onclick="window.__vxCoin(\'BTC\')"><span class="k">BTC 多空比</span><span class="v">' + (dv.btcLongShortRatio === null ? '—' : dv.btcLongShortRatio.toFixed(2)) + '</span><span class="s">' + (dv.btcLongShortRatio === null ? '数据缺失' : '账户口径 · 1H') + '</span></div></div>';
 
     /* 最终版面顺序（用户定，2026-11-27 晚修订）：定调 → 市场证据 → 市值前6+币股带 → 精选机会 → AI追踪 → 其他机会币 → 口径折叠 */
     html += '<div class="zhead"><h2>市场证据</h2><span class="en">Evidence</span><span class="right">实时统计</span></div>' + evidenceHtml;
@@ -3002,7 +3004,7 @@ img.pava { object-fit: cover; }
      * 先攒成 picksHtml（bandRest 的计算顺序不变），等市值前6段发出后再拼上——版面换位、逻辑不动。 */
     var picksHtml = '';
     picksHtml += '<div class="zhead"><h2>精选机会</h2><span class="en">Top Picks</span><span class="count">' + (S.selection ? actCount : '…') + '</span>' +
-      '<span class="right"><button class="refresh-btn" onclick="window.__vxRescan()"' + (S.scanRunning ? ' disabled' : '') + '>重新扫描</button></span></div>' +
+      '<span class="right"><button class="refresh-btn" onclick="window.__vxRescan()"' + (S.scanRunning ? ' disabled title="扫描进行中，完成后自动恢复"' : '') + '>重新扫描</button></span></div>' +
       '<p class="foot-note" style="margin:0 2px 10px">可执行与高分优先的一带 · 点开看完整计划与多周期趋势分析</p>';
     var bandRest = [];
     if (!S.selection) {
@@ -4946,22 +4948,16 @@ img.pava { object-fit: cover; }
     return s;
   }
   function runCounter(el) {
+    /* 2026-12-15 巡检修复：原计数动画从 0 滚动 1,100ms 才到目标值，
+     * 每次打开/刷新在动画中途读到的数字都不同（订单数、胜率、入圈年份
+     * 均中招），被误读为「档案数字每次打开都在变」。档案数据是写死的
+     * 静态口径，直接显示最终值，不再滚动。 */
     if (el.getAttribute('data-done')) return;
     el.setAttribute('data-done', '1');
     var to = parseFloat(el.getAttribute('data-to'));
     var dec = parseInt(el.getAttribute('data-dec') || '0', 10);
     var sep = el.getAttribute('data-sep') === '1';
-    var reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    if (reduced || !window.requestAnimationFrame) { el.textContent = fmtCount(to, dec, sep); return; }
-    var t0 = null, dur = 1100;
-    function step(ts) {
-      if (!t0) t0 = ts;
-      var p = Math.min(1, (ts - t0) / dur);
-      var e = 1 - Math.pow(1 - p, 3);
-      el.textContent = fmtCount(to * e, dec, sep);
-      if (p < 1) requestAnimationFrame(step);
-    }
-    requestAnimationFrame(step);
+    el.textContent = fmtCount(to, dec, sep);
   }
   function initPersonFx(root) {
     var items = Array.prototype.slice.call(root.querySelectorAll('.rv'));
@@ -5360,7 +5356,7 @@ img.pava { object-fit: cover; }
       return '<button class="coin-tab' + (S.coin.tab === t[0] ? ' active' : '') + '" data-tab="' + t[0] + '" onclick="window.__vxCoinTab(\'' + t[0] + '\')">' + t[1] + '</button>';
     }).join('');
     root.innerHTML =
-      '<div class="coin-top"><button class="refresh-btn" onclick="window.__vxGo(\'today\')">← 返回今日</button>' +
+      '<div class="coin-top"><button class="refresh-btn" onclick="window.__vxGo(\'' + (S.coinReturn || 'today') + '\')">← 返回' + ({ today: '今日', signals: '机会', market: '市场' }[S.coinReturn] || '今日') + '</button>' +
       coinLogoHtml(symbol, 'lg') +
       '<span class="coin-title">' + esc(symbol) + '<small>' + esc(pair) + ' · 币安公开行情</small></span></div>' +
       '<div class="coin-tabs">' + tabs + '</div>' +
@@ -5424,11 +5420,14 @@ img.pava { object-fit: cover; }
     }
     var tf = document.getElementById('tokenflow-canvas');
     if (tf && S.coin.chainFlow && S.coin.chainFlow.rows) {
-      drawBars(tf, S.coin.chainFlow.rows.map(function (r) { return { v: r.net }; }), true);
+      /* 交易所流向口径与资金流相反：净流入交易所=潜在卖压（红），
+       * 净流出交易所=提币囤积（绿），与本页 cap-line 的约定一致，故 invert。 */
+      drawBars(tf, S.coin.chainFlow.rows.map(function (r) { return { v: r.net }; }), true, true);
     }
   }
-  /* 通用柱图：signed=true 时正绿负红、零轴居中；否则单色柱。 */
-  function drawBars(canvas, items, signed) {
+  /* 通用柱图：signed=true 时正绿负红、零轴居中；否则单色柱。
+   * invert=true 时颜色反转（交易所流向专用：正=净流入交易所=红）。 */
+  function drawBars(canvas, items, signed, invert) {
     if (!items.length) return;
     var dpr = window.devicePixelRatio || 1;
     var w = canvas.clientWidth, h = canvas.clientHeight;
@@ -5451,7 +5450,7 @@ img.pava { object-fit: cover; }
       var bh = Math.max(v === 0 ? 0 : 1, Math.abs(v) / max * amp);
       var x = step * i + (step - bw) / 2;
       var y = v >= 0 ? zeroY - bh : zeroY;
-      ctx.fillStyle = signed ? (v >= 0 ? '#2bea79' : '#ff3761') : '#d4de27';
+      ctx.fillStyle = signed ? (invert ? (v >= 0 ? '#ff3761' : '#2bea79') : (v >= 0 ? '#2bea79' : '#ff3761')) : '#d4de27';
       ctx.globalAlpha = it.partial ? 0.35 : 0.92;
       ctx.fillRect(x, signed ? y : zeroY - bh, bw, bh);
     });
@@ -6079,7 +6078,7 @@ img.pava { object-fit: cover; }
       html += '<div class="grid grid-3">' +
         cell('最近一日流入交易所', fmtUsd(last.in)) +
         cell('最近一日流出交易所', fmtUsd(last.out)) +
-        cell('净流入交易所', fmtUsd(Math.abs(last.net)) + (last.net >= 0 ? '' : '（净流出）'), last.net > 0 ? 'v-up' : last.net < 0 ? 'v-down' : '') +
+        cell('净流入交易所', fmtUsd(Math.abs(last.net)) + (last.net >= 0 ? '' : '（净流出）'), last.net > 0 ? 'v-down' : last.net < 0 ? 'v-up' : '') +
         '</div>' +
         '<div class="blk" style="margin-top:14px"><div class="zlabel"><span>近 ' + rows.length + ' 日净流入交易所（逐日）</span><span style="margin-left:auto">截至 ' + fmtTime(last.time) + '</span></div>' +
         '<canvas class="flow-canvas" id="tokenflow-canvas"></canvas>' +
@@ -6485,23 +6484,25 @@ img.pava { object-fit: cover; }
   function fillAdvicePrices() {
     var nodes = document.querySelectorAll('.advice-now');
     if (!nodes.length) return;
-    var symbols = [];
-    nodes.forEach(function (n) { var s = n.getAttribute('data-sym'); if (symbols.indexOf(s) < 0) symbols.push(s); });
-    Promise.all(symbols.map(function (sym) {
-      return fetchCoinJson(VX.SPOT_HOSTS, '/api/v3/ticker/price?symbol=' + sym + 'USDT', function (v) { return v && v.price; }, 6000)
-        .then(function (r) { return { sym: sym, price: r ? VX.finiteNumber(r.payload.price) : null }; })
-        .catch(function () { return { sym: sym, price: null }; });
-    })).then(function (results) {
-      var bySym = {};
-      results.forEach(function (r) { bySym[r.sym] = r.price; });
-      document.querySelectorAll('.advice-now').forEach(function (n) {
-        var sym = n.getAttribute('data-sym');
-        var cur = bySym[sym];
+    /* 2026-12-15 巡检修复：原实现用 Promise.all 等全部币种到齐才一起填，
+     * 任一币种的主机回退链卡住（如已下架币种要逐个试完 9 个主机），
+     * 整批现价就一直停在「…」且无失败说明。改为按币种独立回填：
+     * 谁先回来先填谁，取不到的单独标「现价 — · 未取回」。 */
+    var bySymPromise = {};
+    nodes.forEach(function (n) {
+      var sym = n.getAttribute('data-sym');
+      if (!bySymPromise[sym]) {
+        bySymPromise[sym] = fetchCoinJson(VX.SPOT_HOSTS, '/api/v3/ticker/price?symbol=' + sym + 'USDT', function (v) { return v && v.price; }, 3000)
+          .then(function (r) { return r ? VX.finiteNumber(r.payload.price) : null; })
+          .catch(function () { return null; });
+      }
+      bySymPromise[sym].then(function (cur) {
+        if (!n.isConnected) return;
         var issue = Number(n.getAttribute('data-issue'));
         var dir = n.getAttribute('data-dir');
         var line = n.parentElement;
         var moveEl = line ? line.querySelector('.advice-move') : null;
-        if (cur === null || cur === undefined || !(issue > 0)) { n.textContent = '现价 —'; if (moveEl) moveEl.textContent = '—'; return; }
+        if (cur === null || cur === undefined || !(issue > 0)) { n.textContent = '现价 —'; if (moveEl) moveEl.textContent = '未取回'; return; }
         n.textContent = '现价 ' + fmtPrice(cur);
         var raw = (cur / issue - 1) * 100;
         var signed = dir === '做空' ? -raw : raw;
@@ -6514,6 +6515,8 @@ img.pava { object-fit: cover; }
   }
 
   window.__vxCoin = function (sym) {
+    /* 记录来源页，币页「返回」与底部导航高亮跟随来源，不再一律算今日。 */
+    if (S.route === 'signals' || S.route === 'today' || S.route === 'market') S.coinReturn = S.route;
     var target = '#/coin/' + sym;
     if (location.hash === target) applyRoute('coin', sym);
     else location.hash = target;
@@ -6554,7 +6557,7 @@ img.pava { object-fit: cover; }
     if (route === 'person') S.personHandle = symbol;
     if (route === 'stock') S.stockCode = symbol;
     document.querySelectorAll('.view').forEach(function (v) { v.classList.toggle('active', v.id === 'view-' + route); });
-    var navRoute = route === 'coin' || route === 'stock' ? 'today' : route === 'plan' ? 'signals' : route === 'person' ? 'voices' : route;
+    var navRoute = route === 'coin' ? (S.coinReturn || 'today') : route === 'stock' ? 'today' : route === 'plan' ? (S.planReturn || 'signals') : route === 'person' ? 'voices' : route;
     document.querySelectorAll('.nav-item').forEach(function (n) { n.classList.toggle('active', n.getAttribute('data-route') === navRoute); });
     window.scrollTo(0, 0);
     if (route === 'today' || route === 'signals') {
@@ -6565,13 +6568,18 @@ img.pava { object-fit: cover; }
       startMarket();
     } else if (route === 'voices') {
       renderVoices();
+      /* 静态名单页也触发核心行情加载，让顶栏状态能落到真实数据时间，
+       * 不再长期停在「连接中」被误读为连接故障（2026-12-15 巡检）。 */
+      loadCore().then(function () { updateTopState(); });
     } else if (route === 'me') {
       renderMe();
+      loadCore().then(function () { updateTopState(); });
     } else if (route === 'plan') {
       renderPlanDetail();
       ensureScan();
     } else if (route === 'person') {
       renderPerson();
+      loadCore().then(function () { updateTopState(); });
     } else if (route === 'stock') {
       openStock(symbol || '');
     } else if (route === 'coin') {
