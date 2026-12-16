@@ -6492,8 +6492,34 @@ img.pava { object-fit: cover; }
     nodes.forEach(function (n) {
       var sym = n.getAttribute('data-sym');
       if (!bySymPromise[sym]) {
-        bySymPromise[sym] = fetchCoinJson(VX.SPOT_HOSTS, '/api/v3/ticker/price?symbol=' + sym + 'USDT', function (v) { return v && v.price; }, 3000)
-          .then(function (r) { return r ? VX.finiteNumber(r.payload.price) : null; })
+        /* 2026-12-16 巡检修复：原先只读现货 ticker/price，已下架交易对（如 XMRUSDT，
+         * 币安现货 2024-02 已下架）接口仍返回冻结在下架时的旧价（118.70，而真实
+         * 现价约 351.9），留档现价与按方向涨跌全错。改用 24hr ticker 并校验
+         * 盘口存活（bidPrice>0 且 quoteVolume>0，冻结对这两项均为 0），
+         * 现货不合格再回退永续 24hr ticker，两边都取不到才标未取回。 */
+        var pair = sym + 'USDT';
+        function live24(v) {
+          return v && v.symbol === pair &&
+            VX.finiteNumber(v.lastPrice) > 0 &&
+            VX.finiteNumber(v.bidPrice) > 0 &&
+            VX.finiteNumber(v.quoteVolume) > 0;
+        }
+        /* 永续 24hr ticker 没有 bidPrice 字段（2026-12-16 首版修复实测踩到：
+         * 沿用现货校验会把活数据也判死、回退等于没回退），改用成交笔数校验。 */
+        function live24Fut(v) {
+          return v && v.symbol === pair &&
+            VX.finiteNumber(v.lastPrice) > 0 &&
+            VX.finiteNumber(v.count) > 0 &&
+            VX.finiteNumber(v.quoteVolume) > 0;
+        }
+        bySymPromise[sym] = fetchCoinJson(VX.SPOT_HOSTS, '/api/v3/ticker/24hr?symbol=' + pair, live24, 3000)
+          .then(function (r) { return r ? VX.finiteNumber(r.payload.lastPrice) : null; })
+          .then(function (cur) {
+            if (cur !== null) return cur;
+            return fetchCoinJson(VX.FUTURES_HOSTS, '/fapi/v1/ticker/24hr?symbol=' + pair, live24Fut, 3000)
+              .then(function (r) { return r ? VX.finiteNumber(r.payload.lastPrice) : null; })
+              .catch(function () { return null; });
+          })
           .catch(function () { return null; });
       }
       bySymPromise[sym].then(function (cur) {
