@@ -2005,7 +2005,7 @@ img.pava { object-fit: cover; }
     sym = String(sym || '').toUpperCase();
     var srcs = logoSources(sym);
     return '<span class="coin-logo ' + cls + '"><i>' + esc(sym.charAt(0) || '?') + '</i>' +
-      '<img src="' + esc(srcs[0]) + '" data-sym="' + esc(sym) + '" data-step="0" alt="" onerror="window.__vxLogoErr(this)"></span>';
+      '<img src="' + esc(srcs[0]) + '" data-sym="' + esc(sym) + '" data-step="0" alt="" style="opacity:0" onload="this.style.opacity=1" onerror="window.__vxLogoErr(this)"></span>';
   }
   window.__vxLogoErr = function (img) {
     var sym = img.getAttribute('data-sym') || '';
@@ -5284,9 +5284,36 @@ img.pava { object-fit: cover; }
       /* 带预设页签进入（如追踪卡直达 AI 追踪）：直接渲染该页签，不等概览数据 */
       renderCoinBody();
     }
+    /* 2026-12-18 XMR fix: spot ticker/klines liveness check, futures fallback */
+    var spotTickerLive = function (v) {
+      return v && v.symbol === pair && VX.finiteNumber(v.lastPrice) > 0 &&
+        VX.finiteNumber(v.bidPrice) > 0 && VX.finiteNumber(v.quoteVolume) > 0;
+    };
+    var futTickerLive = function (v) {
+      return v && v.symbol === pair && VX.finiteNumber(v.lastPrice) > 0 &&
+        VX.finiteNumber(v.count) > 0 && VX.finiteNumber(v.quoteVolume) > 0;
+    };
+    var klinesFresh = function (v) {
+      return Array.isArray(v) && v.length >= 25 &&
+        (Date.now() - Number(v[v.length - 1][0])) < 3 * 3600 * 1000;
+    };
+    var coinTickerP = fetchCoinJson(VX.SPOT_HOSTS, '/api/v3/ticker/24hr?symbol=' + pair, spotTickerLive, 7000)
+      .then(function (r) {
+        if (r) return r;
+        return fetchCoinJson(VX.FUTURES_HOSTS, '/fapi/v1/ticker/24hr?symbol=' + pair, futTickerLive, 7000)
+          .then(function (fr) { if (fr && fr.payload) fr.payload.__futures = true; return fr; })
+          .catch(function () { return null; });
+      });
+    var coinKlinesP = fetchCoinJson(VX.SPOT_HOSTS, '/api/v3/klines?symbol=' + pair + '&interval=1h&limit=168', klinesFresh, 8000)
+      .then(function (r) {
+        if (r) return r;
+        return fetchCoinJson(VX.FUTURES_HOSTS, '/fapi/v1/klines?symbol=' + pair + '&interval=1h&limit=168', klinesFresh, 8000)
+          .then(function (fr) { if (fr && fr.payload) fr.payload.__futures = true; return fr; })
+          .catch(function () { return null; });
+      });
     Promise.all([
-      fetchCoinJson(VX.SPOT_HOSTS, '/api/v3/ticker/24hr?symbol=' + pair, function (v) { return v && v.symbol === pair; }, 7000),
-      fetchCoinJson(VX.SPOT_HOSTS, '/api/v3/klines?symbol=' + pair + '&interval=1h&limit=168', function (v) { return Array.isArray(v) && v.length >= 25; }, 8000),
+      coinTickerP,
+      coinKlinesP,
       fetchCoinJson(VX.FUTURES_HOSTS, '/fapi/v1/premiumIndex?symbol=' + pair, function (v) { return v && v.symbol === pair; }, 9000),
       fetchCoinJson(VX.FUTURES_HOSTS, '/fapi/v1/openInterest?symbol=' + pair, function (v) { return v && v.symbol === pair; }, 9000),
       fetchCoinLongShort(pair),
@@ -5306,7 +5333,7 @@ img.pava { object-fit: cover; }
     if (t) {
       var price = VX.finiteNumber(t.lastPrice), chg = VX.finiteNumber(t.priceChangePercent);
       var closeMs = VX.finiteNumber(t.closeTime);
-      html += '<div class="blk"><div class="zlabel"><span>现价 · 现货 24H</span><span style="margin-left:auto">' + (closeMs ? fmtTime(closeMs) : '') + '</span></div>' +
+      html += '<div class="blk"><div class="zlabel"><span>现价 · ' + (t.__futures ? '永续 24H（现货已下架/不可用）' : '现货 24H') + '</span><span style="margin-left:auto">' + (closeMs ? fmtTime(closeMs) : '') + '</span></div>' +
         '<div class="coin-price-row"><span class="coin-price" data-lp="' + esc(pair) + '">' + fmtPrice(price) + '</span>' +
         '<span class="coin-chg ' + (chg !== null && chg >= 0 ? 'v-up' : 'v-down') + '" data-lc="' + esc(pair) + '">' + fmtChange(chg) + '</span></div>' +
         '<div class="price-grid">' +
@@ -5315,7 +5342,7 @@ img.pava { object-fit: cover; }
         '<div class="cell"><span>24H 成交额</span><b>' + fmtUsd(VX.finiteNumber(t.quoteVolume)) + '</b></div>' +
         '<div class="cell"><span>24H 成交量</span><b>' + fmtCompact(VX.finiteNumber(t.volume)) + ' ' + esc(symbol) + '</b></div></div></div>';
     } else {
-      html += '<div class="blk empty-blk"><div class="big">现货行情暂不可用</div><p>币安现货 24H 行情本次未取回，下方合约数据与扫描评估不受影响。</p></div>';
+      html += '<div class="blk empty-blk"><div class="big">行情暂不可用</div><p>币安现货与永续 24H 行情本次均未取回（现货已下架的币种只认永续），下方合约数据与扫描评估不受影响。</p></div>';
     }
     var rows = d.klines && d.klines.payload;
     if (Array.isArray(rows) && rows.length >= 25) {
@@ -5330,7 +5357,7 @@ img.pava { object-fit: cover; }
       }
       html += '<div class="grid grid-3">' + winCell('近 1 小时', chgBack(1)) + winCell('近 4 小时', chgBack(4)) +
         winCell('近 24 小时', chgBack(24)) + winCell('近 7 天', closes[0] > 0 ? (lastClose / closes[0] - 1) * 100 : null) + '</div>';
-      html += '<div class="blk"><div class="zlabel"><span>近 7 天走势 · 4 小时 K 线</span><span style="margin-left:auto">现货小时线聚合</span></div>' +
+      html += '<div class="blk"><div class="zlabel"><span>近 7 天走势 · 4 小时 K 线</span><span style="margin-left:auto">' + (rows.__futures ? '永续小时线聚合（现货已下架/不可用）' : '现货小时线聚合') + '</span></div>' +
         '<canvas class="chart-canvas" id="coin-chart"></canvas></div>';
     } else {
       html += '<div class="blk empty-blk"><div class="big">走势数据暂不可用</div><p>小时 K 线本次未取回，多窗口涨跌与走势图无法计算。</p></div>';
@@ -6694,7 +6721,8 @@ img.pava { object-fit: cover; }
       var byPair = {};
       rows.forEach(function (r) {
         var price = VX.finiteNumber(r && r.lastPrice), chg = VX.finiteNumber(r && r.priceChangePercent);
-        if (r && r.symbol && price !== null && price > 0 && chg !== null) byPair[r.symbol] = { price: price, chg: chg };
+        var bid = VX.finiteNumber(r && r.bidPrice), qv = VX.finiteNumber(r && r.quoteVolume);
+        if (r && r.symbol && price !== null && price > 0 && chg !== null && bid !== null && bid > 0 && qv !== null && qv > 0) byPair[r.symbol] = { price: price, chg: chg };
       });
       document.querySelectorAll('[data-lp]').forEach(function (el) {
         var d = byPair[el.getAttribute('data-lp')];
